@@ -58,6 +58,17 @@ Worker は呼んできた人が管理メンバーか（Supabase の `is_admin`�
   - `backups/YYYY-MM-DD.json` … その日のフライトとスケッチの全行
   - `files/...` … 原本とスケッチの画像（Supabase の Storage と同じパス）
 
+## キープアライブは「書き込み」式
+
+読み込みだけでは Supabase に「活動」と数えられず、停止予告が来たため、毎日 `touch_keepalive()`
+（`keepalive` テーブルの1行の時刻を更新するだけの関数）を呼ぶ方式にしている。
+
+- 先に Supabase の SQL Editor で `supabase/keepalive.sql` を実行する（関数とテーブルを作る）
+- そのあと Worker のコード（`worker.js`）を貼り替えて Deploy
+- 確認: Worker の URL を開いて `{"ok":true,...}` が返れば成功。SQL 未実行だと `"ok":false` で
+  `touch_keepalive 404` と出る
+- 匿名キーに許しているのはこの関数だけで、`keepalive` テーブルには直接さわれない
+
 ## Supabase が止まってしまった時
 
 キープアライブが何らかの理由で止まり、Supabase が一時停止した場合:

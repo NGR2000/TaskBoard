@@ -2,7 +2,8 @@
  * TaskBoard keep-alive, backup and conversion trigger (Cloudflare Worker).
  * ASCII only on purpose: it is pasted into the Cloudflare dashboard editor.
  *
- * - Daily: read one row so the free Supabase project never pauses.
+ * - Daily: write one row (rpc touch_keepalive) and read one row, so the free
+ *   Supabase project never pauses. Reads alone were not counted as activity.
  * - Weekly: copy all flights/sketches rows and new images to R2.
  * - POST /notify: called by the admin page after a photo-only registration;
  *   checks the caller is an admin and the flight awaits conversion, then
@@ -45,9 +46,26 @@ async function rest(env, path) {
   return res.json();
 }
 
+async function touch(env) {
+  const headers = { apikey: env.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' };
+  if (!env.SUPABASE_ANON_KEY.startsWith('sb_')) headers.Authorization = 'Bearer ' + env.SUPABASE_ANON_KEY;
+  const res = await fetch(env.SUPABASE_URL.replace(/\/$/, '') + '/rest/v1/rpc/touch_keepalive',
+    { method: 'POST', headers, body: '{}' });
+  if (!res.ok) throw new Error('touch_keepalive ' + res.status + ': ' + (await res.text()).slice(0, 300));
+  return res.json();
+}
+
 async function keepAlive(env) {
   const rows = await rest(env, 'flights?select=key&limit=1');
-  console.log('keepalive ok', rows.length);
+  let wrote = null;
+  try {
+    wrote = await touch(env);
+  } catch (e) {
+    // supabase/schema.sql not applied yet: keep reading, but say so loudly.
+    console.log('keepalive WRITE FAILED', String(e.message || e));
+    throw e;
+  }
+  console.log('keepalive ok', rows.length, wrote);
   return rows.length;
 }
 
